@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>عجلة التعارف ٢</title>
+<style>
+:root{--bg:#fdf6ec;--card:#fff;--text:#2b2340;--muted:#6b6485;--accent:#7c3aed;--line:#e6dcf5;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1a1626;--card:#252036;--text:#f1ecff;--muted:#a9a0c4;--accent:#a78bfa;--line:#3a3354}}
+:root[data-theme="dark"]{--bg:#1a1626;--card:#252036;--text:#f1ecff;--muted:#a9a0c4;--accent:#a78bfa;--line:#3a3354}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Segoe UI",Tahoma,"Noto Naskh Arabic",Arial,sans-serif;text-align:center;padding:16px}
+h1{font-size:1.5rem;margin:8px 0 12px}
+.wrap{max-width:520px;margin:auto}
+.wheelbox{position:relative;width:min(88vw,380px);aspect-ratio:1;margin:0 auto}
+canvas{width:100%;height:100%;display:block}
+.pointer{position:absolute;top:-6px;left:50%;transform:translateX(-50%);width:0;height:0;border-left:16px solid transparent;border-right:16px solid transparent;border-top:30px solid #ef4444;filter:drop-shadow(0 2px 2px rgba(0,0,0,.3));z-index:2}
+.hub{position:absolute;inset:0;margin:auto;width:72px;height:72px;border-radius:50%;border:none;background:var(--accent);color:#fff;font:700 1.05rem inherit;font-family:inherit;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.35);z-index:3}
+.hub:disabled{opacity:.7;cursor:default}
+.card{background:var(--card);border:2px solid var(--line);border-radius:16px;padding:16px;margin:18px 0;text-align:right}
+.q{font-size:1.25rem;line-height:1.7;font-weight:700}
+.num{display:inline-block;background:var(--accent);color:#fff;border-radius:999px;padding:2px 12px;font-size:.95rem;margin-bottom:8px}
+.ans{margin-top:10px;color:var(--accent);font-weight:700;font-size:1.15rem}
+button.btn{font-family:inherit;font-size:1rem;border:none;border-radius:10px;padding:9px 16px;margin:8px 4px 0;background:var(--accent);color:#fff;cursor:pointer}
+button.btn.alt{background:transparent;color:var(--text);border:2px solid var(--line)}
+textarea{width:100%;min-height:150px;font-family:inherit;font-size:1rem;padding:10px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--text)}
+label{display:block;margin-top:8px;color:var(--muted)}
+.hint{color:var(--muted);font-size:.9rem;margin:4px 0}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🎡 عجلة التعارف ٢</h1>
+  <div class="wheelbox">
+    <div class="pointer"></div>
+    <canvas id="c"></canvas>
+    <button class="hub" id="spin">لف!</button>
+  </div>
+
+  <div class="card hidden" id="qcard">
+    <span class="num" id="qnum"></span>
+    <div class="q" id="qtext"></div>
+    <div class="ans hidden" id="atext"></div>
+    <button class="btn alt hidden" id="showAns">إظهار الإجابة</button>
+  </div>
+
+  <button class="btn alt" id="toggleSet">⚙️ تعديل الأسئلة</button>
+  <div class="card hidden" id="settings">
+    <div class="hint">اكتبي كل سؤال في سطر. لو عاوزة إجابة اكتبيها بعد علامة | مثل: ما عاصمة مصر؟ | القاهرة</div>
+    <textarea id="qs"></textarea>
+    <label><input type="checkbox" id="noRepeat"> عدم تكرار السؤال بعد خروجه</label>
+    <button class="btn" id="apply">تحديث العجلة</button>
+    <button class="btn alt" id="reset">إعادة كل الأسئلة</button>
+  </div>
+</div>
+
+<script>
+var DEFAULT = [
+"🎂 إيه أحلى يوم في السنة بالنسبة لك؟ وليه؟",
+"🎮 إيه لعبتك المفضلة على الموبايل أو الكمبيوتر؟",
+"🍦 إيه طعم الآيس كريم أو الحلويات المفضل عندك؟",
+"👨‍👩‍👧 إيه أكتر حاجة بتحب تعملها مع عيلتك؟",
+"🎵 إيه الأغنية أو الأنشودة اللي بتحبها؟",
+"🌈 إيه لونك المفضل؟ وليه؟",
+"👫 مين صاحبك المفضل؟ وإيه أحلى حاجة بتعملوها مع بعض؟",
+"🏫 إيه أحلى حاجة في المدرسة؟",
+"🎬 إيه أحلى فيلم أو مسلسل شفته؟",
+"💪 إيه حاجة بتعرف تعملها كويس وفخور بيها؟",
+"🚀 لو كنت تقدر تخترع حاجة، هتخترع إيه؟",
+"🧙 لو معاك قدرة سحرية واحدة، هتختار إيه؟"
+];
+var COLORS=["#7c3aed","#ec4899","#f59e0b","#10b981","#3b82f6","#ef4444","#14b8a6","#f97316","#8b5cf6","#06b6d4","#84cc16","#d946ef"];
+var items=[], used={}, rot=0, spinning=false, current=-1;
+var cv=document.getElementById("c"), ctx=cv.getContext("2d");
+var $=function(i){return document.getElementById(i)};
+
+function parse(){
+  items=$("qs").value.split("\n").map(function(l){return l.trim()}).filter(Boolean).map(function(l){
+    var p=l.split("|"); return {q:p[0].trim(), a:(p[1]||"").trim()};
+  });
+  used={};
+}
+function active(){return items.map(function(_,i){return i}).filter(function(i){return !used[i]})}
+
+function size(){
+  var d=window.devicePixelRatio||1, w=cv.clientWidth;
+  cv.width=w*d; cv.height=w*d; ctx.setTransform(d,0,0,d,0,0);
+}
+function draw(){
+  var w=cv.clientWidth, r=w/2-6, n=items.length;
+  ctx.clearRect(0,0,w,w);
+  ctx.save(); ctx.translate(w/2,w/2);
+  if(!n){ctx.fillStyle="#999";ctx.textAlign="center";ctx.font="18px sans-serif";ctx.fillText("أضيفي أسئلة",0,0);ctx.restore();return}
+  var a=2*Math.PI/n;
+  ctx.rotate(rot);
+  for(var i=0;i<n;i++){
+    ctx.beginPath(); ctx.moveTo(0,0); ctx.arc(0,0,r,i*a,(i+1)*a); ctx.closePath();
+    ctx.fillStyle=used[i]?"#9ca3af":COLORS[i%COLORS.length]; ctx.fill();
+    ctx.strokeStyle="#fff"; ctx.lineWidth=3; ctx.stroke();
+    ctx.save(); ctx.rotate(i*a+a/2); ctx.textAlign="right"; ctx.fillStyle="#fff";
+    ctx.font="bold "+Math.max(16,Math.min(30,r/n*2.2))+"px sans-serif";
+    ctx.textBaseline="middle"; ctx.fillText(String(i+1),r-16,0); ctx.restore();
+  }
+  ctx.restore();
+  ctx.beginPath(); ctx.arc(w/2,w/2,r+3,0,2*Math.PI); ctx.strokeStyle="#7c3aed"; ctx.lineWidth=6; ctx.stroke();
+}
+
+var actx=null;
+function tick(f){
+  try{
+    actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+    var o=actx.createOscillator(), g=actx.createGain();
+    o.frequency.value=f||600; g.gain.value=.05; o.connect(g); g.connect(actx.destination);
+    o.start(); o.stop(actx.currentTime+.04);
+  }catch(e){}
+}
+
+function spin(){
+  if(spinning) return;
+  var act=active();
+  if(!items.length) return;
+  if(!act.length){ $("qcard").classList.remove("hidden"); $("qnum").textContent="🎉"; $("qtext").textContent="خلصت كل الأسئلة! اضغطي «إعادة كل الأسئلة» للبدء من جديد."; $("atext").classList.add("hidden"); $("showAns").classList.add("hidden"); return }
+  spinning=true; $("spin").disabled=true; $("qcard").classList.add("hidden");
+  var n=items.length, a=2*Math.PI/n;
+  var target=act[Math.floor(Math.random()*act.length)];
+  var within=(0.15+Math.random()*0.7)*a;
+  // pointer at top = angle -PI/2 in canvas; need (-PI/2 - rot) mod 2PI == target*a+within
+  var want=((-Math.PI/2-(target*a+within))%(2*Math.PI)+2*Math.PI)%(2*Math.PI);
+  var start=rot, cur=((start%(2*Math.PI))+2*Math.PI)%(2*Math.PI);
+  var delta=((want-cur)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)+2*Math.PI*(5+Math.floor(Math.random()*3));
+  var dur=4500, t0=performance.now(), lastSeg=-1;
+  (function step(now){
+    var t=Math.min(1,(now-t0)/dur), e=1-Math.pow(1-t,3);
+    rot=start+delta*e; draw();
+    var p=((-Math.PI/2-rot)%(2*Math.PI)+2*Math.PI)%(2*Math.PI), seg=Math.floor(p/a);
+    if(seg!==lastSeg){lastSeg=seg;tick(500+(seg%5)*60)}
+    if(t<1) requestAnimationFrame(step); else done(target);
+  })(t0);
+}
+function done(i){
+  spinning=false; $("spin").disabled=false; current=i;
+  if($("noRepeat").checked) used[i]=true;
+  draw();
+  $("qnum").textContent="السؤال رقم "+(i+1);
+  $("qtext").textContent=items[i].q;
+  $("atext").textContent=items[i].a; $("atext").classList.add("hidden");
+  $("showAns").classList.toggle("hidden",!items[i].a);
+  $("qcard").classList.remove("hidden");
+  tick(880); setTimeout(function(){tick(1100)},120);
+}
+
+$("spin").onclick=spin;
+$("showAns").onclick=function(){$("atext").classList.remove("hidden");this.classList.add("hidden")};
+$("toggleSet").onclick=function(){$("settings").classList.toggle("hidden")};
+$("apply").onclick=function(){parse();rot=0;$("qcard").classList.add("hidden");draw()};
+$("reset").onclick=function(){used={};$("qcard").classList.add("hidden");draw()};
+window.addEventListener("resize",function(){size();draw()});
+
+$("qs").value=DEFAULT.join("\n");
+parse(); size(); draw();
+</script>
+</body>
+</html>
